@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlertTriangle } from 'lucide-react';
 import type { DraftHero } from '../types/draft';
 import {
   evaluateTeamSynergy,
@@ -80,7 +81,8 @@ export function TeamSynergyPanel({ bluePicks, redPicks }: TeamSynergyPanelProps)
 
           {laneCoverage.duplicates.length > 0 && (
             <div className="synergy-warning-text" role="alert">
-              ⚠ {t('tagDuplicateLanes')}: {laneCoverage.duplicates.map(d => `${t(`lane${d.lane}`, d.lane)} (x${d.count})`).join(', ')}
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{t('tagDuplicateLanes')}: {laneCoverage.duplicates.map(d => `${t(`lane${d.lane}`, d.lane)} (x${d.count})`).join(', ')}</span>
             </div>
           )}
         </div>
@@ -115,15 +117,16 @@ export function TeamSynergyPanel({ bluePicks, redPicks }: TeamSynergyPanelProps)
           </div>
 
           <div className="damage-split-legend">
-            <span className="legend-phys">⚔ {t('physical')} {teamSize === 0 ? 0 : damageSplit.physicalPercent}%</span>
-            <span className="legend-magic">✦ {t('magic')} {teamSize === 0 ? 0 : damageSplit.magicPercent}%</span>
+            <span className="legend-phys">{t('physical')} {teamSize === 0 ? 0 : damageSplit.physicalPercent}%</span>
+            <span className="legend-magic">{t('magic')} {teamSize === 0 ? 0 : damageSplit.magicPercent}%</span>
           </div>
 
           {damageSplit.vulnerabilityWarning && teamSize > 0 && (
             <div className="synergy-warning-text" role="alert">
-              ⚠ {damageSplit.vulnerabilityWarning === 'skewed_physical'
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{damageSplit.vulnerabilityWarning === 'skewed_physical'
                 ? t('tagSkewedPhysical')
-                : t('tagSkewedMagic')}
+                : t('tagSkewedMagic')}</span>
             </div>
           )}
         </div>
@@ -148,7 +151,6 @@ export function TeamSynergyPanel({ bluePicks, redPicks }: TeamSynergyPanelProps)
 
                   return (
                     <span key={tag.id} className={`comp-tag tag-${tag.type}`}>
-                      {tag.type === 'warning' ? '⚠ ' : '✦ '}
                       {t(tag.labelKey, tag.defaultLabel)}
                       {detailText}
                     </span>

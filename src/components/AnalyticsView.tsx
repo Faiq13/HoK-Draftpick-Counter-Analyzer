@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search, ChevronDown, Save, Trash2, X, Upload, Download, ArrowUpDown, Sparkles, Sword, type LucideIcon } from 'lucide-react';
+import { Search, ChevronDown, Save, Trash2, X, Upload, Download, ArrowUpDown, Bookmark, Sword, type LucideIcon } from 'lucide-react';
 import { displayHeroName } from '../lib/hero';
 import { buildCounterRecommendations, getCounterMetaTier, type CounterRecommendation } from '../lib/counter';
 import { resolveCounterReason } from '../lib/counterReason';
@@ -31,6 +31,9 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
   const [presets, setPresets] = useState<DraftPreset[]>([]);
   const [newPresetName, setNewPresetName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [presetError, setPresetError] = useState('');
+  const [savedPresetName, setSavedPresetName] = useState('');
+  const importInputRef = useRef<HTMLInputElement>(null);
   const [counterEnemyId, setCounterEnemyId] = useState<number | null>(null);
   const [counterYourId, setCounterYourId] = useState<number | null>(null);
   const [enemySearch, setEnemySearch] = useState('');
@@ -56,11 +59,19 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
   }, []);
 
   const savePresets = (newPresets: DraftPreset[]) => {
-    setPresets(newPresets);
-    localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(newPresets));
+    try {
+      localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(newPresets));
+      setPresets(newPresets);
+      setPresetError('');
+      return true;
+    } catch {
+      setPresetError('analyticsStorageError');
+      return false;
+    }
   };
 
   const handleSavePreset = () => {
+    if (!currentTeams.blue.picks.some(Boolean) && !currentTeams.red.picks.some(Boolean)) return;
     const name = newPresetName.trim() || `Preset ${Date.now()}`;
     const preset: DraftPreset = {
       id: `preset-${Date.now()}`,
@@ -70,7 +81,8 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
-    savePresets([...presets, preset]);
+    if (!savePresets([...presets, preset])) return;
+    setSavedPresetName(name);
     setNewPresetName('');
     setIsSaving(false);
   };
@@ -101,19 +113,35 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
     reader.onload = (e) => {
       try {
         const preset = JSON.parse(e.target?.result as string);
-        if (preset.blue && preset.red) {
-          const newPreset: DraftPreset = {
-            ...preset,
-            id: `preset-${Date.now()}`,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
+        const usedIds = new Set<number>();
+        const readTeam = (team: DraftTeamState): DraftTeamState => {
+          const readSlots = (slots: Array<DraftHero | null>, length: number) => {
+            if (!Array.isArray(slots) || slots.length !== length) throw new Error('Invalid draft slots');
+            return slots.map(hero => {
+              if (hero === null) return null;
+              const knownHero = heroes.find(candidate => candidate.id === hero?.id);
+              if (!knownHero || usedIds.has(knownHero.id)) throw new Error('Invalid draft hero');
+              usedIds.add(knownHero.id);
+              return knownHero;
+            });
           };
-          savePresets([...presets, newPreset]);
-        }
+          return { picks: readSlots(team.picks, 5), bans: readSlots(team.bans, 3) };
+        };
+        if (typeof preset.name !== 'string' || !preset.name.trim()) throw new Error('Invalid preset name');
+        const newPreset: DraftPreset = {
+          id: `preset-${Date.now()}`,
+          name: preset.name,
+          blue: readTeam(preset.blue),
+          red: readTeam(preset.red),
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        if (savePresets([...presets, newPreset])) setSavedPresetName(newPreset.name);
       } catch {
-        // Ignore invalid files
+        setPresetError('analyticsInvalidPreset');
       }
     };
+    reader.onerror = () => setPresetError('analyticsInvalidPreset');
     reader.readAsText(file);
     event.target.value = '';
   };
@@ -194,7 +222,7 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
               onKeyDown={(e) => handleKeyDown(e, 'presets')}
               className={`analytics-tab ${activePresetTab === 'presets' ? 'is-active' : ''}`}
             >
-              <Sparkles size={18} aria-hidden="true" />
+              <Bookmark size={18} aria-hidden="true" />
               <span>{t('analyticsSavedPresets')}</span>
             </button>
             <button
@@ -219,7 +247,7 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
         <div id="presets-panel" role="tabpanel" aria-labelledby="presets-tab" className="analytics-panel">
           <div className="presets-toolbar">
             <div className="preset-save-form">
-              <label htmlFor="preset-name" className="sr-only">{t('analyticsPresetName')}</label>
+              <label htmlFor="preset-name" className="preset-name-label">{t('analyticsPresetName')}</label>
               <input
                 id="preset-name"
                 type="text"
@@ -239,24 +267,27 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
                 <span>{isSaving ? t('analyticsSavePreset') : t('analyticsSavePreset')}</span>
               </button>
             </div>
-            <label className="import-preset-label">
+            <div className="import-preset-label">
               <input
+                ref={importInputRef}
                 type="file"
                 accept=".json"
                 onChange={handleImportPreset}
-                className="import-preset-input"
-                aria-label={t('analyticsLoadPreset')}
+                hidden
+                aria-label={t('analyticsImportPreset')}
               />
-              <button type="button" className="import-preset-button">
+              <button type="button" className="import-preset-button" onClick={() => importInputRef.current?.click()}>
                 <Upload size={16} aria-hidden="true" />
-                <span>{t('analyticsLoadPreset')}</span>
+                <span>{t('analyticsImportPreset')}</span>
               </button>
-            </label>
+            </div>
           </div>
+          {presetError && <p role="alert" className="preset-feedback is-error">{t(presetError)}</p>}
+          {!presetError && savedPresetName && <p role="status" className="preset-feedback">{t('analyticsPresetSaved', { name: savedPresetName })}</p>}
 
           {presets.length === 0 ? (
             <div className="empty-presets" role="status">
-              <Sparkles size={48} aria-hidden="true" className="empty-icon" />
+              <Bookmark size={48} aria-hidden="true" className="empty-icon" />
               <p>{t('analyticsNoPresets')}</p>
             </div>
           ) : (
@@ -269,7 +300,7 @@ export function AnalyticsView({ heroes, currentTeams, nameMode }: AnalyticsViewP
                       <button
                         type="button"
                         onClick={() => handleExportPreset(preset)}
-                        aria-label={`${t('analyticsLoadPreset')} (export)`}
+                        aria-label={t('analyticsExportPreset')}
                         className="preset-action-button"
                       >
                         <Download size={14} aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, ChevronRight, Languages, Type, Globe } from 'lucide-react';
 import type { NavView } from './IconRail';
@@ -15,7 +15,6 @@ interface TopBreadcrumbHeaderProps {
   onQuickSearchFocus: () => void;
   quickSearchValue: string;
   onQuickSearchChange: (value: string) => void;
-  onQuickSearchBlur?: () => void;
   language: 'en' | 'id';
   onLanguageToggle: () => void;
   nameMode: 'global' | 'title';
@@ -28,7 +27,6 @@ export function TopBreadcrumbHeader({
   onQuickSearchFocus,
   quickSearchValue,
   onQuickSearchChange,
-  onQuickSearchBlur,
   language,
   onLanguageToggle,
   nameMode,
@@ -39,14 +37,7 @@ export function TopBreadcrumbHeader({
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
   const breadcrumbs = VIEW_BREADCRUMBS[activeView] || [];
 
-  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Escape') {
-      event.currentTarget.blur();
-      onQuickSearchBlur?.();
-    }
-  };
-
-  const handleSearchFocus = (event: FocusEvent<HTMLInputElement>) => {
+  const handleSearchFocus = () => {
     onQuickSearchFocus();
   };
 
@@ -85,9 +76,8 @@ export function TopBreadcrumbHeader({
             type="search"
             value={quickSearchValue}
             onChange={(e) => onQuickSearchChange(e.target.value)}
-            onFocus={handleSearchFocus}
-            onBlur={onQuickSearchBlur}
-            onKeyDown={handleSearchKeyDown}
+             onFocus={handleSearchFocus}
+             onClick={onQuickSearchFocus}
             placeholder={t('productSearch')}
             aria-label={t('productSearch')}
             aria-expanded={isSearchOpen}
@@ -107,7 +97,7 @@ export function TopBreadcrumbHeader({
           )}
         </div>
 
-        <div className="language-toggle-wrapper">
+        <div className="language-toggle-wrapper" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsLanguageMenuOpen(false); }} onKeyDown={event => { if (event.key === 'Escape') { setIsLanguageMenuOpen(false); event.currentTarget.querySelector<HTMLButtonElement>('.language-toggle-button')?.focus(); } }}>
           <button
             type="button"
             onClick={() => setIsLanguageMenuOpen(!isLanguageMenuOpen)}

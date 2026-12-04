@@ -11,6 +11,7 @@ export function DraftSlot({ slot, hero, onOpen, onRemove, displayName }: DraftSl
       {hero ? <img src={hero.image_url} alt={displayName} width="38" height="38" /> : <span className="slot-placeholder" aria-hidden="true">+</span>}
       <span className="slot-copy">{hero ? <><strong>{displayName}</strong><span>{roles || t('roleUnavailable')}</span></> : <span>{slot.phase === 'pick' ? t('addHero') : t('addBan')}</span>}</span>
     </button>
-    {hero ? <button type="button" onClick={() => onRemove(slot)} aria-label={`${t('remove')} ${displayName}`} className="slot-remove">×</button> : <span className="slot-number">{String(slot.index + 1).padStart(2, '0')}</span>}
+    <span className="slot-number">{String(slot.index + 1).padStart(2, '0')}</span>
+    {hero && <button type="button" onClick={() => onRemove(slot)} aria-label={`${t('remove')} ${displayName}`} className="slot-remove">×</button>}
   </div>;
 }

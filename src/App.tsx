@@ -140,6 +140,7 @@ function CenterPanel({
           recommendations={recommendations}
           nameMode={nameMode}
           onSelect={onSelectRecommendation}
+          selectionDisabled={bluePicks.length >= 5}
           labels={counterLabels}
         />
       </div>
@@ -238,7 +239,7 @@ function HeroesDatabaseView({
               <tbody>
                 {filteredDatabase.map(hero => (
                   <tr key={hero.id} className={selectedHeroId === hero.id ? 'is-selected' : ''} onClick={() => setSelectedHeroId(selectedHeroId === hero.id ? null : hero.id)} role="row">
-                    <td className="hero-cell"><img src={hero.image_url} alt="" width="32" height="32" className="hero-avatar" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/hero-placeholder.webp'; }} /><span>{displayHeroName(hero, nameMode)}</span></td>
+                    <td className="hero-cell"><button type="button" className="hero-details-button" aria-expanded={selectedHeroId === hero.id} onClick={event => { event.stopPropagation(); setSelectedHeroId(selectedHeroId === hero.id ? null : hero.id); }}><img src={hero.image_url} alt="" width="32" height="32" className="hero-avatar" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/hero-placeholder.webp'; }} /><span>{displayHeroName(hero, nameMode)}</span></button></td>
                     <td>{rolesOf(hero).map((r, i) => <span key={i} className="badge-role">{r}</span>)}</td>
                     <td>{t(`lanes.${hero.recommended_lane}`) || hero.recommended_lane}</td>
                     <td>{hero.popularity && <span className="tier-chip">{hero.popularity}</span>}</td>
@@ -254,7 +255,7 @@ function HeroesDatabaseView({
             <div className="database-detail">
               <div><strong>{displayHeroName(selectedHero, nameMode)}</strong><span>{rolesOf(selectedHero).join(', ')}</span></div>
               <div><strong>{t('lane')}</strong><span>{t(`lanes.${selectedHero.recommended_lane}`) || selectedHero.recommended_lane}</span></div>
-              <div><strong>{t('tier')}</strong><span>{selectedHero.popularity || '—'}</span></div>
+              <div><strong>{t('tier')}</strong><span>{selectedHero.popularity || t('noResults')}</span></div>
               <div><strong>{t('win')}</strong><span>{selectedHero.win_rate}</span></div>
               <div><strong>{t('pick')}</strong><span>{selectedHero.pick_rate}</span></div>
               <div><strong>{t('ban')}</strong><span>{selectedHero.ban_rate}</span></div>
@@ -262,7 +263,7 @@ function HeroesDatabaseView({
                 <>
                   <div><strong>{t('matchups')}</strong></div>
                   {selectedHeroMatchups.slice(0, 10).map((matchup, i) => (
-                    <div key={i}><span className="rec-target-name">{matchup.counteredByName}</span><span className="rec-reason-text"> — {matchup.reason}</span></div>
+                    <div key={i}><span className="rec-target-name">{matchup.counteredByName}</span><span className="rec-reason-text">: {matchup.reason}</span></div>
                   ))}
                 </>
               )}
@@ -294,6 +295,9 @@ function App() {
   const [nameMode, setNameMode] = useState<HeroNameMode>(() => (window.localStorage.getItem('hok-name-mode') as HeroNameMode) || 'title');
   const [hasStarted, setHasStarted] = useState(() => window.localStorage.getItem('hok-dashboard-started') === 'true');
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const [savedPresetName, setSavedPresetName] = useState('');
+  const [presetSaveError, setPresetSaveError] = useState(false);
   const { t, i18n } = useTranslation();
   const language = i18n.language.startsWith('id') ? 'id' : 'en';
   const copy = { title: t('title'), search: t('search'), simulator: t('simulator'), database: t('database'), items: t('items'), analytics: t('analytics'), loading: t('loading') };
@@ -303,6 +307,13 @@ function App() {
       fetch('/heroes.json').then(response => { if (!response.ok) throw new Error('heroes.json unavailable'); return response.json() as Promise<DraftHero[]>; }),
       fetch('/items.json').then(response => { if (!response.ok) throw new Error('items.json unavailable'); return response.json() as Promise<SearchItem[]>; }),
     ]).then(([heroData, itemData]) => { setHeroes(heroData); setItems(itemData); }).catch(error => setLoadError(error instanceof Error ? error.message : 'Could not load draft data')).finally(() => setIsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 760px)');
+    const updateLayout = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    mediaQuery.addEventListener('change', updateLayout);
+    return () => mediaQuery.removeEventListener('change', updateLayout);
   }, []);
 
   const usedIds = useMemo(() => new Set(Object.values(teams).flatMap(team => [...team.picks, ...team.bans].filter(Boolean).map(hero => (hero as DraftHero).id))), [teams]);
@@ -361,6 +372,9 @@ function App() {
       setDatabaseSearch(hero ? '' : id);
       setSelectedHeroId(hero ? hero.id : null);
       setSelectedItemId(null);
+      setRoleFilter('all');
+      setLaneFilter('all');
+      setTierFilter('all');
       return;
     }
     if (target === 'item') {
@@ -403,9 +417,12 @@ function App() {
     try {
       const stored = localStorage.getItem('hok-draft-presets');
       const presets = stored ? JSON.parse(stored) : [];
+      if (!Array.isArray(presets)) throw new Error('Invalid preset storage');
       localStorage.setItem('hok-draft-presets', JSON.stringify([...presets, preset]));
+      setSavedPresetName(name);
+      setPresetSaveError(false);
     } catch {
-      localStorage.setItem('hok-draft-presets', JSON.stringify([preset]));
+      setPresetSaveError(true);
     }
   };
 
@@ -427,7 +444,6 @@ function App() {
   if (!hasStarted) return <LandingPage onStart={() => { window.localStorage.setItem('hok-dashboard-started', 'true'); setHasStarted(true); }} />;
 
   const labels = { title: t('counterRecommendations'), empty: enemyPicks.length ? t('noResults') : t('selectOpposing'), counter: t('counterHero'), local: t('localMatchupData'), live: t('live') };
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 760;
 
   let viewContent: React.ReactNode;
   if (isLoading) {
@@ -489,10 +505,9 @@ function App() {
       <div className="app-shell-inner">
         <TopBreadcrumbHeader
           activeView={activeView}
-          onQuickSearchFocus={() => setIsSearchOpen(true)}
+          onQuickSearchFocus={() => { if (!isSearchOpen) setIsSearchOpen(true); }}
           quickSearchValue={databaseSearch}
           onQuickSearchChange={setDatabaseSearch}
-          onQuickSearchBlur={() => setIsSearchOpen(false)}
           language={language}
           onLanguageToggle={() => void i18n.changeLanguage(language === 'en' ? 'id' : 'en')}
           nameMode={nameMode}
@@ -539,6 +554,8 @@ function App() {
                 <span className="page-mode">{t('live')} / {t('localData')}</span>
               </div>
             </div>
+            {activeView === 'simulator' && presetSaveError && <p role="alert" className="preset-feedback is-error">{t('analyticsStorageError')}</p>}
+            {activeView === 'simulator' && !presetSaveError && savedPresetName && <p role="status" className="preset-feedback">{t('analyticsPresetSaved', { name: savedPresetName })}</p>}
             {viewContent}
           </main>
         </div>

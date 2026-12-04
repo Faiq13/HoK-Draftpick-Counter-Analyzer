@@ -10,6 +10,7 @@ interface CounterRecommendationsProps {
   recommendations: CounterRecommendation[];
   nameMode: 'global' | 'title';
   onSelect: (hero: DraftHero) => void;
+  selectionDisabled?: boolean;
   labels: {
     title: string;
     empty: string;
@@ -24,6 +25,7 @@ export function CounterRecommendations({
   recommendations,
   nameMode,
   onSelect,
+  selectionDisabled = false,
   labels,
 }: CounterRecommendationsProps) {
   const { t, i18n } = useTranslation();
@@ -60,6 +62,7 @@ export function CounterRecommendations({
                 type="button"
                 key={hero.id}
                 onClick={() => onSelect(hero)}
+                disabled={selectionDisabled}
                 className="recommendation-row"
                 aria-label={`${heroName}, counter score ${score}`}
               >
