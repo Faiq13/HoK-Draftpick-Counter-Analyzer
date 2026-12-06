@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronDown, Languages, Search, Swords, X, Globe, Type, Save } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Languages, Search, Swords, X, Type, Save } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CounterRecommendations } from './components/CounterRecommendations';
 import { CounterItemRecommendations } from './components/CounterItemRecommendations';
@@ -8,7 +8,6 @@ import { TeamDraftPanel } from './components/TeamDraftPanel';
 import { TeamSynergyPanel } from './components/TeamSynergyPanel';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { IconRail, type NavView } from './components/IconRail';
-import { TopBreadcrumbHeader } from './components/TopBreadcrumbHeader';
 import { ItemsDatabaseView } from './components/ItemsDatabaseView';
 import { FilterDropdown } from './components/FilterDropdown';
 import { AnalyticsView } from './components/AnalyticsView';
@@ -196,7 +195,7 @@ function HeroesDatabaseView({
       <div className="database-intro">
         <div>
           <div className="section-kicker">{t('rosterIndex')}</div>
-          <h3>{filteredDatabase.length} {t('hero')}</h3>
+          <h3>{filteredDatabase.length} {t('heroesCount')}</h3>
           <p className="tier-metric-note">{t('tierMetricNote')}</p>
         </div>
         <button type="button" className="clear-button" onClick={clearFilters}>{t('clear')} <X size={14} aria-hidden="true" /></button>
@@ -295,7 +294,7 @@ function App() {
   const [nameMode, setNameMode] = useState<HeroNameMode>(() => (window.localStorage.getItem('hok-name-mode') as HeroNameMode) || 'title');
   const [hasStarted, setHasStarted] = useState(() => window.localStorage.getItem('hok-dashboard-started') === 'true');
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches);
   const [savedPresetName, setSavedPresetName] = useState('');
   const [presetSaveError, setPresetSaveError] = useState(false);
   const { t, i18n } = useTranslation();
@@ -310,7 +309,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 760px)');
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
     const updateLayout = (event: MediaQueryListEvent) => setIsMobile(event.matches);
     mediaQuery.addEventListener('change', updateLayout);
     return () => mediaQuery.removeEventListener('change', updateLayout);
@@ -419,6 +418,7 @@ function App() {
       const presets = stored ? JSON.parse(stored) : [];
       if (!Array.isArray(presets)) throw new Error('Invalid preset storage');
       localStorage.setItem('hok-draft-presets', JSON.stringify([...presets, preset]));
+      window.dispatchEvent(new Event('hok-presets-updated'));
       setSavedPresetName(name);
       setPresetSaveError(false);
     } catch {
@@ -440,6 +440,17 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem('hok-name-mode', nameMode);
   }, [nameMode]);
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setIsSearchOpen(open => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   if (!hasStarted) return <LandingPage onStart={() => { window.localStorage.setItem('hok-dashboard-started', 'true'); setHasStarted(true); }} />;
 
@@ -503,22 +514,18 @@ function App() {
   return (
     <GlassWorkspace backgroundImage="/bg-gloss.jpg">
       <div className="app-shell-inner">
-        <TopBreadcrumbHeader
-          activeView={activeView}
-          onQuickSearchFocus={() => { if (!isSearchOpen) setIsSearchOpen(true); }}
-          quickSearchValue={databaseSearch}
-          onQuickSearchChange={setDatabaseSearch}
-          language={language}
-          onLanguageToggle={() => void i18n.changeLanguage(language === 'en' ? 'id' : 'en')}
-          nameMode={nameMode}
-          onNameModeToggle={() => setNameMode(value => value === 'title' ? 'global' : 'title')}
-          isSearchOpen={isSearchOpen}
-        />
         <div className="app-frame">
           <IconRail
             activeView={activeView}
             onViewChange={setActiveView}
             isMobile={isMobile}
+            onQuickSearch={() => setIsSearchOpen(true)}
+            language={language}
+            onLanguageToggle={() => void i18n.changeLanguage(language === 'en' ? 'id' : 'en')}
+            nameMode={nameMode}
+            onNameModeToggle={() => setNameMode(value => value === 'title' ? 'global' : 'title')}
+            onResetDraft={() => { setTeams({ blue: emptyTeam(), red: emptyTeam() }); setActiveSlot(null); }}
+            onSavePreset={handleSavePreset}
           />
           <main className="workspace">
             <div className="page-heading">
@@ -538,6 +545,22 @@ function App() {
                 </p>
               </div>
               <div className="page-heading-actions">
+                {isMobile && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setIsSearchOpen(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-neutral-900/60 px-3 text-xs font-medium text-white/80 backdrop-blur-xl transition hover:border-[#a3e635]/50 hover:text-white" aria-label={t('productSearch')}>
+                      <Search size={14} aria-hidden="true" />
+                      <span>{t('find')}</span>
+                    </button>
+                    <button type="button" role="switch" aria-checked={language === 'id'} onClick={() => void i18n.changeLanguage(language === 'en' ? 'id' : 'en')} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium backdrop-blur-xl transition ${language === 'id' ? 'border-[#84cc16]/60 bg-[#84cc16]/20 text-[#d9f99d]' : 'border-white/15 bg-neutral-900/60 text-white/80'}`} aria-label={language === 'id' ? t('railLangActiveId') : t('railLangInactiveEn')}>
+                      <Languages size={14} aria-hidden="true" />
+                      <span>{language.toUpperCase()}</span>
+                    </button>
+                    <button type="button" role="switch" aria-checked={nameMode === 'title'} onClick={() => setNameMode(value => value === 'title' ? 'global' : 'title')} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium backdrop-blur-xl transition ${nameMode === 'title' ? 'border-[#84cc16]/60 bg-[#84cc16]/20 text-[#d9f99d]' : 'border-white/15 bg-neutral-900/60 text-white/80'}`} aria-label={`${t('nameMode')}: ${nameMode === 'title' ? t('titleNames') : t('globalNames')}`}>
+                      <Type size={14} aria-hidden="true" />
+                      <span>{nameMode === 'title' ? t('titleNames') : t('globalNames')}</span>
+                    </button>
+                  </div>
+                )}
                 {activeView === 'simulator' && (
                   <button
                     type="button"

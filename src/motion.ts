@@ -1,17 +1,17 @@
 import gsap from 'gsap';
 
 interface SlidePillOptions {
+  duration?: number;
+  ease?: string;
   leadingDuration?: number;
   trailingDuration?: number;
   leadingEase?: string;
   trailingEase?: string;
 }
 
-const DEFAULT_OPTIONS: Required<SlidePillOptions> = {
-  leadingDuration: 0.25,
-  trailingDuration: 0.35,
-  leadingEase: 'power3.out',
-  trailingEase: 'power2.inOut',
+const DEFAULT_OPTIONS = {
+  duration: 0.35,
+  ease: 'power3.out',
 };
 
 const pillTweens = new WeakMap<HTMLElement, gsap.core.Tween[]>();
@@ -30,69 +30,6 @@ function addTweenForPill(pill: HTMLElement, tween: gsap.core.Tween): void {
   pillTweens.set(pill, tweens);
 }
 
-function getClipPathInsets(
-  pillRect: DOMRect,
-  targetRect: DOMRect,
-  containerRect: DOMRect,
-  isVertical: boolean
-): { top: number; right: number; bottom: number; left: number } {
-  if (isVertical) {
-    const top = targetRect.top - containerRect.top;
-    const bottom = containerRect.bottom - targetRect.bottom;
-    return { top, right: 0, bottom, left: 0 };
-  } else {
-    const left = targetRect.left - containerRect.left;
-    const right = containerRect.right - targetRect.right;
-    return { top: 0, right, bottom: 0, left };
-  }
-}
-
-function animateClipPath(
-  pill: HTMLElement,
-  startInsets: { top: number; right: number; bottom: number; left: number },
-  endInsets: { top: number; right: number; bottom: number; left: number },
-  isVertical: boolean,
-  options: Required<SlidePillOptions>
-): gsap.core.Tween {
-  const clipPathValue = (insets: typeof startInsets) =>
-    `inset(${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px)`;
-
-  pill.style.clipPath = clipPathValue(startInsets);
-
-  const leadingEdge = isVertical ? 'top' : 'left';
-  const trailingEdge = isVertical ? 'bottom' : 'right';
-
-  const tween = gsap.to(pill, {
-    duration: options.leadingDuration + options.trailingDuration,
-    ease: 'none',
-    onStart: () => {
-      pill.style.clipPath = clipPathValue(startInsets);
-    },
-    onUpdate: function () {
-      const progress = this.progress();
-      const leadingProgress = Math.min(progress / (options.leadingDuration / (options.leadingDuration + options.trailingDuration)), 1);
-      const trailingProgress = Math.max((progress - options.leadingDuration / (options.leadingDuration + options.trailingDuration)) / (options.trailingDuration / (options.leadingDuration + options.trailingDuration)), 0);
-
-      const currentInsets = { ...startInsets };
-
-      if (isVertical) {
-        currentInsets.top = startInsets.top + (endInsets.top - startInsets.top) * gsap.parseEase(options.leadingEase)(leadingProgress);
-        currentInsets.bottom = startInsets.bottom + (endInsets.bottom - startInsets.bottom) * gsap.parseEase(options.trailingEase)(trailingProgress);
-      } else {
-        currentInsets.left = startInsets.left + (endInsets.left - startInsets.left) * gsap.parseEase(options.leadingEase)(leadingProgress);
-        currentInsets.right = startInsets.right + (endInsets.right - startInsets.right) * gsap.parseEase(options.trailingEase)(trailingProgress);
-      }
-
-      pill.style.clipPath = clipPathValue(currentInsets);
-    },
-    onComplete: () => {
-      pill.style.clipPath = clipPathValue(endInsets);
-    },
-  });
-
-  return tween;
-}
-
 export function slidePill(
   pill: HTMLElement,
   target: HTMLElement,
@@ -108,22 +45,31 @@ export function slidePill(
 
   const pillRect = pill.getBoundingClientRect();
   const targetRect = target.getBoundingClientRect();
-  const containerRect = container.getBoundingClientRect();
 
-  const isVertical = containerRect.height > containerRect.width;
+  const x = target.offsetLeft;
+  const y = target.offsetTop;
+  const width = target.offsetWidth || targetRect.width;
+  const height = target.offsetHeight || targetRect.height;
 
-  const startInsets = getClipPathInsets(pillRect, pillRect, containerRect, isVertical);
-  const endInsets = getClipPathInsets(pillRect, targetRect, containerRect, isVertical);
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duration = reduced ? 0 : (mergedOptions.duration ?? DEFAULT_OPTIONS.duration);
+  const ease = mergedOptions.ease ?? DEFAULT_OPTIONS.ease;
 
-  if (isVertical) {
-    pill.style.width = `${targetRect.width}px`;
-    pill.style.height = `${targetRect.height}px`;
-  } else {
-    pill.style.width = `${targetRect.width}px`;
-    pill.style.height = `${targetRect.height}px`;
+  gsap.set(pill, { autoAlpha: 1 });
+  if (pillRect.width === 0 && pillRect.height === 0) {
+    gsap.set(pill, { x, y, width, height });
   }
 
-  const tween = animateClipPath(pill, startInsets, endInsets, isVertical, mergedOptions);
+  const tween = gsap.to(pill, {
+    x,
+    y,
+    width,
+    height,
+    duration,
+    ease,
+    overwrite: 'auto',
+  });
+
   addTweenForPill(pill, tween);
 
   tween.eventCallback('onComplete', () => {
@@ -145,15 +91,40 @@ export function createPillElement(): HTMLElement {
   pill.style.left = '0';
   pill.style.pointerEvents = 'none';
   pill.style.zIndex = '0';
-  pill.style.borderRadius = '8px';
-  pill.style.background = 'rgba(85, 214, 232, 0.15)';
-  pill.style.border = '1px solid rgba(85, 214, 232, 0.35)';
-  pill.style.boxShadow = '0 0 12px rgba(85, 214, 232, 0.25), inset 0 0 12px rgba(85, 214, 232, 0.1)';
-  pill.style.transition = 'width 0.1s ease, height 0.1s ease';
+  pill.style.borderRadius = '9999px';
+  pill.style.background = 'rgba(255, 255, 255, 0.08)';
+  pill.style.border = '1px solid rgba(255, 255, 255, 0.15)';
+  pill.style.boxShadow = 'inset 0 0 12px rgba(163, 230, 53, 0.15)';
+  pill.style.willChange = 'transform, width, height';
   return pill;
+}
+
+export function animateRailGeometry(rail: HTMLElement, isExpanded: boolean): gsap.core.Tween | null {
+  if (!rail) return null;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return gsap.to(rail, {
+    width: isExpanded ? 264 : 62,
+    borderRadius: isExpanded ? 28 : 9999,
+    padding: isExpanded ? 16 : '12px 0px',
+    duration: reduced ? 0 : 0.38,
+    ease: 'power3.out',
+    overwrite: 'auto',
+  });
+}
+
+export function slideDrilldown(panel: HTMLElement | null): gsap.core.Tween | null {
+  if (!panel) return null;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return gsap.fromTo(
+    panel,
+    { x: '100%' },
+    { x: '0%', duration: reduced ? 0 : 0.3, ease: 'power3.out', overwrite: 'auto' }
+  );
 }
 
 export function cleanupPill(pill: HTMLElement): void {
   killTweensForPill(pill);
-  pill.style.clipPath = 'none';
+  pill.style.transform = 'none';
+  pill.style.width = 'auto';
+  pill.style.height = 'auto';
 }

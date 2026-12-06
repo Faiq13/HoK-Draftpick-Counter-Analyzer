@@ -172,7 +172,7 @@ export function ItemsDatabaseView({
         <div>
           <p className="section-kicker">{t('rosterIndex')}</p>
           <h2 id="items-database-heading" className="database-title">
-            {filteredItems.length} {t('items')}
+            {filteredItems.length} {t('itemsCount')}
           </h2>
         </div>
         <button type="button" className="clear-button" onClick={clearFilters}>
@@ -211,7 +211,7 @@ export function ItemsDatabaseView({
 
       <div className="filter-row">
         <label className="filter-field filter-wide" htmlFor="items-search">
-          <span>{t('search')}</span>
+          <span>{t('itemsSearchLabel')}</span>
           <div className="field-with-icon">
             <Search size={15} aria-hidden="true" />
             <input
@@ -242,7 +242,7 @@ export function ItemsDatabaseView({
               <tr>
                 <th scope="col">
                   <button type="button" onClick={() => selectSort('name')} className="sortable-header">
-                    {t('items')} {sortKey === 'name' ? (sortDirection === 'asc' ? '↑' : '↓') : ''}
+                    {t('item')} {sortKey === 'name' ? (sortDirection === 'asc' ? '↑' : '↓') : ''}
                   </button>
                 </th>
                 <th scope="col">
@@ -324,7 +324,7 @@ export function ItemsDatabaseView({
 
       {filteredItems.length > 0 && (
         <div className="database-summary" aria-live="polite">
-          <span>{filteredItems.length} {t('items')} • {t('itemsCategory')}: {getCategoryLabel(activeCategory)} • {t('itemsTierFilter')}: {activeTier === 'all' ? t('itemsTierAll') : activeTier}</span>
+          <span>{filteredItems.length} {t('itemsCount')} • {t('itemsCategory')}: {getCategoryLabel(activeCategory)} • {t('itemsTierFilter')}: {activeTier === 'all' ? t('itemsTierAll') : activeTier}</span>
         </div>
       )}
     </section>
